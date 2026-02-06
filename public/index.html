@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>❄️ Snowflake SQL Debugger</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      min-height: 100vh;
+      color: #e0e0e0;
+      padding: 2rem;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    h1 {
+      text-align: center;
+      margin-bottom: 0.5rem;
+      font-size: 2rem;
+    }
+    .subtitle {
+      text-align: center;
+      color: #888;
+      margin-bottom: 2rem;
+    }
+    .input-section {
+      background: #1f2937;
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    label {
+      display: block;
+      margin-bottom: 0.5rem;
+      font-weight: 500;
+      color: #9ca3af;
+    }
+    textarea {
+      width: 100%;
+      min-height: 150px;
+      background: #111827;
+      border: 1px solid #374151;
+      border-radius: 8px;
+      color: #e0e0e0;
+      font-family: 'Monaco', 'Menlo', monospace;
+      font-size: 14px;
+      padding: 1rem;
+      resize: vertical;
+    }
+    textarea:focus {
+      outline: none;
+      border-color: #3b82f6;
+    }
+    .error-input {
+      min-height: 60px;
+      margin-top: 1rem;
+    }
+    .buttons {
+      display: flex;
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    button {
+      flex: 1;
+      padding: 0.875rem 1.5rem;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-debug {
+      background: #ef4444;
+      color: white;
+    }
+    .btn-debug:hover { background: #dc2626; }
+    .btn-explain {
+      background: #3b82f6;
+      color: white;
+    }
+    .btn-explain:hover { background: #2563eb; }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .result-section {
+      background: #1f2937;
+      border-radius: 12px;
+      padding: 1.5rem;
+      display: none;
+    }
+    .result-section.visible { display: block; }
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    .result-header h2 { font-size: 1.25rem; }
+    .model-badge {
+      background: #374151;
+      padding: 0.25rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      color: #9ca3af;
+    }
+    .result-content {
+      background: #111827;
+      border-radius: 8px;
+      padding: 1.5rem;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .result-content code {
+      background: #374151;
+      padding: 0.125rem 0.375rem;
+      border-radius: 4px;
+      font-family: 'Monaco', 'Menlo', monospace;
+    }
+    .result-content pre {
+      background: #0d1117;
+      padding: 1rem;
+      border-radius: 6px;
+      overflow-x: auto;
+      margin: 0.5rem 0;
+    }
+    .loading {
+      text-align: center;
+      padding: 2rem;
+      color: #9ca3af;
+    }
+    .spinner {
+      display: inline-block;
+      width: 24px;
+      height: 24px;
+      border: 3px solid #374151;
+      border-top-color: #3b82f6;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-right: 0.5rem;
+      vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>❄️ Snowflake SQL Debugger</h1>
+    <p class="subtitle">Paste your SQL, get Snowflake-specific fixes</p>
+    
+    <div class="input-section">
+      <label for="sql">SQL Query</label>
+      <textarea id="sql" placeholder="SELECT * FROM my_table WHERE..."></textarea>
+      
+      <label for="error" style="margin-top: 1rem;">Error Message (optional)</label>
+      <textarea id="error" class="error-input" placeholder="Paste the error message you received..."></textarea>
+      
+      <div class="buttons">
+        <button class="btn-debug" onclick="debugSQL()">🔧 Debug</button>
+        <button class="btn-explain" onclick="explainSQL()">💡 Explain</button>
+      </div>
+    </div>
+    
+    <div id="result" class="result-section">
+      <div class="result-header">
+        <h2 id="result-title">Result</h2>
+        <span id="model-badge" class="model-badge"></span>
+      </div>
+      <div id="result-content" class="result-content"></div>
+    </div>
+  </div>
+
+  <script>
+    async function debugSQL() {
+      const sql = document.getElementById('sql').value.trim();
+      const error = document.getElementById('error').value.trim();
+      if (!sql) return alert('Paste some SQL first!');
+      
+      await callAPI('/api/debug', { sql, error_message: error }, '🔧 Debug Result');
+    }
+    
+    async function explainSQL() {
+      const sql = document.getElementById('sql').value.trim();
+      if (!sql) return alert('Paste some SQL first!');
+      
+      await callAPI('/api/explain', { sql }, '💡 Explanation');
+    }
+    
+    async function callAPI(endpoint, body, title) {
+      const resultSection = document.getElementById('result');
+      const resultContent = document.getElementById('result-content');
+      const resultTitle = document.getElementById('result-title');
+      const modelBadge = document.getElementById('model-badge');
+      
+      resultSection.classList.add('visible');
+      resultContent.innerHTML = '<div class="loading"><span class="spinner"></span>Thinking...</div>';
+      resultTitle.textContent = title;
+      modelBadge.textContent = '';
+      
+      // Disable buttons
+      document.querySelectorAll('button').forEach(b => b.disabled = true);
+      
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        
+        if (data.error) {
+          resultContent.textContent = '❌ ' + data.error;
+        } else {
+          resultContent.innerHTML = formatMarkdown(data.result);
+          modelBadge.textContent = data.model;
+        }
+      } catch (err) {
+        resultContent.textContent = '❌ Connection error: ' + err.message;
+      } finally {
+        document.querySelectorAll('button').forEach(b => b.disabled = false);
+      }
+    }
+    
+    function formatMarkdown(text) {
+      // Basic markdown formatting
+      return text
+        .replace(/```sql\n([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+        .replace(/```\n?([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/\n/g, '<br>');
+    }
+  </script>
+</body>
+</html>
